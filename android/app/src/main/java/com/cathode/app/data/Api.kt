@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
 
@@ -76,6 +77,17 @@ class WifiBlockedException(msg: String) : IllegalStateException(msg)
 
 /** The download was asked to stop (background job ended); its partial stays for the next run. */
 class DownloadStopped : IllegalStateException("download stopped")
+
+/** The network failed, not the destination or the server's response: safe to retry later. */
+class DownloadUnavailable(cause: IOException) : IOException("server unreachable", cause)
+
+private fun <T> networkIo(block: () -> T): T = try {
+    block()
+} catch (e: DownloadUnavailable) {
+    throw e
+} catch (e: IOException) {
+    throw DownloadUnavailable(e)
+}
 
 /** Backoff between attempts that still gives up the moment [stop] says so. */
 private fun pause(ms: Long, stop: () -> Boolean) {
@@ -302,7 +314,7 @@ fun downloadResumable(
         }.build()
         try {
             var rangeIgnored = false
-            client.newCall(req).execute().use { resp ->
+            networkIo { client.newCall(req).execute() }.use { resp ->
                 if (resp.code == 416) { // already complete
                     part.renameTo(dest)
                     return dest
@@ -326,10 +338,11 @@ fun downloadResumable(
                     raf.seek(done)
                     val buf = ByteArray(64 * 1024)
                     var count = done
+                    val input = body.byteStream()
                     while (true) {
                         if (stop()) throw DownloadStopped()
                         requireWifiIfEnabled(context, wifiOnly)
-                        val n = body.byteStream().read(buf)
+                        val n = networkIo { input.read(buf) }
                         if (n < 0) break
                         raf.write(buf, 0, n)
                         count += n
@@ -384,7 +397,7 @@ fun downloadResumableStream(
             if (done > 0) header("Range", "bytes=$done-")
         }.build()
         try {
-            client.newCall(req).execute().use { resp ->
+            networkIo { client.newCall(req).execute() }.use { resp ->
                 if (resp.code == 416) return // already complete
                 if (!resp.isSuccessful && resp.code != 206) {
                     throw IllegalStateException("HTTP ${resp.code}")
@@ -401,10 +414,11 @@ fun downloadResumableStream(
                 out.use {
                     val buf = ByteArray(64 * 1024)
                     var count = done
+                    val input = body.byteStream()
                     while (true) {
                         if (stop()) throw DownloadStopped()
                         requireWifiIfEnabled(context, wifiOnly)
-                        val n = body.byteStream().read(buf)
+                        val n = networkIo { input.read(buf) }
                         if (n < 0) break
                         it.write(buf, 0, n)
                         count += n

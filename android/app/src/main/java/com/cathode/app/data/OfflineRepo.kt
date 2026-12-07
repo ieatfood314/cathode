@@ -81,7 +81,11 @@ object OfflineRepo {
                 }
                 SaveState.Saved
             }.getOrElse { e ->
-                if (e is DownloadStopped || e is WifiBlockedException) SaveState.Queued else SaveState.Failed
+                if (e is DownloadStopped || e is WifiBlockedException || e is DownloadUnavailable) {
+                    SaveState.Queued
+                } else {
+                    SaveState.Failed
+                }
             }
         } finally {
             inFlight.remove(v.id)

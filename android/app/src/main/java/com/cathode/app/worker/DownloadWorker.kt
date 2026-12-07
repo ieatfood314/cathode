@@ -95,10 +95,13 @@ class DownloadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                     for ((i, v) in queue.withIndex()) {
                         if (isStopped || !networkAllowed(context, prefs.wifiOnly)) break
                         current = v to i + 1
-                        OfflineRepo.save(
+                        val state = OfflineRepo.save(
                             context, loc, v, "${prefs.serverUrl}/api/videos/${v.id}/stream",
                             prefs.wifiOnly, stop = { isStopped },
                         )
+                        // The OS network can be ready before Tailscale/the server after a
+                        // reboot. Don't make every queued video exhaust its own retries.
+                        if (state is SaveState.Queued && networkAllowed(context, prefs.wifiOnly)) break
                     }
                 }
                 ticker?.cancel()
@@ -110,10 +113,10 @@ class DownloadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
                 .minOfOrNull { it.downloadedAt - 1 }
             repo.setBaseline(minOf(maxOf(baseline, newest), held ?: Long.MAX_VALUE))
         }
-        // Wi-Fi went away mid-queue: run again once it's back. A failed save
-        // doesn't retry here, or one broken video would block the queue.
+        // Wi-Fi or the server went away mid-queue: back off and resume from the
+        // partials. Permanent HTTP/storage failures still end this run.
         val waiting = queue.any { OfflineRepo.stateOf(it.id) is SaveState.Queued }
-        return if (waiting && !networkAllowed(context, prefs.wifiOnly)) Result.retry() else Result.success()
+        return if (waiting) Result.retry() else Result.success()
     }
 
     private fun info(v: Video, n: Int, total: Int, fraction: Float): ForegroundInfo {
