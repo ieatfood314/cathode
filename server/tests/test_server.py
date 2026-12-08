@@ -349,6 +349,8 @@ def test_progress_roundtrip():
                  "VALUES('prog1','done','x.mp4',600,0)")
     conn.execute("INSERT OR REPLACE INTO videos(id,status,file_path,duration,watched) "
                  "VALUES('prog2','done','y.mp4',600,0)")
+    conn.execute("INSERT OR REPLACE INTO videos(id,status,file_path,duration,watched) "
+                 "VALUES('prog3','done','z.mp4',10800,0)")
     conn.commit()
     conn.close()
     c = TestClient(app)
@@ -360,13 +362,21 @@ def test_progress_roundtrip():
     assert pos == 123
     rows = [v for v in c.get("/api/feed?limit=500").json()["videos"] if v["id"] == "prog1"]
     assert rows and rows[0]["position_seconds"] == 123
-    # Near the end (>=95%): auto-watched.
+    # Short videos still auto-watch in their last 5%.
     r = c.post("/api/videos/prog2/progress", json={"position_seconds": 595})
     assert r.json()["watched"] is True
     conn = dbmod.connect(settings.db_path)
     w = conn.execute("SELECT watched FROM videos WHERE id='prog2'").fetchone()["watched"]
     conn.close()
     assert w == 1
+    # On a three-hour podcast, 20 minutes left is not near the end.
+    r = c.post("/api/videos/prog3/progress", json={"position_seconds": 9600})
+    assert r.json()["watched"] is False
+    # The percentage window is capped at two minutes for long videos.
+    r = c.post("/api/videos/prog3/progress", json={"position_seconds": 10679})
+    assert r.json()["watched"] is False
+    r = c.post("/api/videos/prog3/progress", json={"position_seconds": 10680})
+    assert r.json()["watched"] is True
 
 
 def _isolated(tmp_path, monkeypatch):

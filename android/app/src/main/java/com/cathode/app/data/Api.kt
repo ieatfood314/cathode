@@ -131,7 +131,8 @@ fun syncFailureMessage(e: Throwable?): String = when (e) {
 
 /** Tell the server where playback stopped so this video resumes — on this
  *  phone, across app restarts, and anywhere else that opens the same library.
- *  Returns the server's watched state afterwards (it auto-marks past ~95%).
+ *  Returns the server's watched state afterwards (auto-marks in the last 5%,
+ *  capped at two minutes).
  *  Throws when the server didn't take it. */
 fun putProgress(baseUrl: String, videoId: String, positionSeconds: Int): Boolean {
     val body = "{\"position_seconds\":$positionSeconds}".toRequestBody("application/json".toMediaType())

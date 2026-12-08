@@ -64,8 +64,9 @@ object Library {
 
     fun find(id: String): Video? = _videos.value.firstOrNull { it.id == id }
 
-    /** Mirrors the server's auto-watched rule, so offline viewing marks too. */
-    fun nearEnd(v: Video, pos: Int): Boolean = v.duration > 0 && pos >= v.duration * 0.95 - 5
+    /** Last 5%, capped at two minutes; mirrors the server's auto-watched rule. */
+    fun nearEnd(v: Video, pos: Int): Boolean =
+        v.duration > 0 && pos >= v.duration - minOf(v.duration * 0.05, 120.0)
 
     /**
      * Pull the server's library, after replaying anything queued offline.

@@ -70,13 +70,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
+import com.cathode.app.data.Library
 import com.cathode.app.data.SaveState
 import com.cathode.app.data.Video
 import com.cathode.app.player.Playback
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private const val RESUME_WINDOW = 0.95
 
 @UnstableApi
 @Composable
@@ -113,12 +112,10 @@ fun PlayerScreen(
     // file appears or goes mid-play, ensure() swaps players at the current
     // position and the AndroidView below rebinds via `update`.
     val player = remember(streamUrl, savedUri, video.id) {
-        // Finished videos start over; everything else resumes exactly where
-        // playback last stopped — across app restarts and other videos in
-        // between.
-        val nearEnd = video.duration > 0 &&
-            video.positionSeconds >= video.duration * RESUME_WINDOW
-        val resumeMs = if (video.watched == 1 || nearEnd) 0L
+        // Finished and near-end videos start over; everything else resumes
+        // exactly where playback last stopped — across app restarts and other
+        // videos in between.
+        val resumeMs = if (video.watched == 1 || Library.nearEnd(video, video.positionSeconds)) 0L
         else video.positionSeconds.coerceAtLeast(0) * 1000L
         Playback.ensure(context, video, streamUrl, savedUri, resumeMs, artworkUrl)
     }

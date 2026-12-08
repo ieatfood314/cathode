@@ -78,6 +78,9 @@ function sortKey(v) {
   return v.downloaded_at || 0;
 }
 const inProgress = v => !v.watched && v.position_seconds > 0;
+// Last 5%, capped at two minutes; same auto-watched rule as the app and server.
+const nearEnd = v => v.duration > 0 &&
+  v.position_seconds >= v.duration - Math.min(v.duration * .05, 120);
 const fraction = v => v.watched ? 1 : v.duration > 0 ? clamp(v.position_seconds / v.duration, 0, 1) : 0;
 const isFresh = v => { const k = sortKey(v); return k > 0 && Date.now() / 1000 - k < 2 * 86400; };
 
@@ -479,8 +482,7 @@ function start(v) {
   S.current = v;
   vid.src = '/api/videos/' + encodeURIComponent(v.id) + '/stream';
   // Resume where you stopped, like the phone; finished videos start over.
-  const nearEnd = v.duration > 0 && v.position_seconds >= v.duration * .95;
-  if (v.position_seconds > 0 && !v.watched && !nearEnd) {
+  if (v.position_seconds > 0 && !v.watched && !nearEnd(v)) {
     vid.addEventListener('loadedmetadata', () => { vid.currentTime = v.position_seconds; }, {once: true});
   }
   vid.play().catch(() => {});

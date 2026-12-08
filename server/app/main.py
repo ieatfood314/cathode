@@ -89,8 +89,9 @@ class ProgressIn(BaseModel):
 def save_progress(video_id: str, body: ProgressIn):
     """Store where playback stopped so it resumes everywhere, from anywhere.
 
-    Also auto-marks watched once you're within the last ~5% of the video,
-    so no manual button is needed. Progress only ever *sets* watched:
+    Also auto-marks watched once you're within the last 5% of the video,
+    capped at two minutes so long videos don't finish early. No manual button
+    is needed. Progress only ever *sets* watched:
     rewatching a finished video (or opening one by accident) must not quietly
     un-mark it — unwatching is explicit, via POST /watched?watched=false.
     Returns the video's watched state after the update.
@@ -101,7 +102,9 @@ def save_progress(video_id: str, body: ProgressIn):
     if not row:
         conn.close()
         raise HTTPException(404, "unknown video")
-    near_end = (row["duration"] or 0) > 0 and pos >= row["duration"] * 0.95 - 5
+    duration = row["duration"] or 0
+    end_window = min(duration * 0.05, 120.0)
+    near_end = duration > 0 and pos >= duration - end_window
     if near_end:
         conn.execute(
             "UPDATE videos SET position_seconds=?, watched=1, " + WATCHED_AT_NOW + " WHERE id=?",

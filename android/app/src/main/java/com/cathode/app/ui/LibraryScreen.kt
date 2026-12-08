@@ -622,7 +622,7 @@ fun TestCard(title: String, body: String, action: String? = null, onAction: () -
 
 // ---------------------------------------------------------------- shared
 
-/** Started but not finished (the server auto-marks watched past ~95%). */
+/** Started but not finished (auto-watched in the last 5%, capped at two minutes). */
 fun isInProgress(v: Video) = v.watched == 0 && v.positionSeconds > 0
 
 fun watchFraction(v: Video): Float = when {
