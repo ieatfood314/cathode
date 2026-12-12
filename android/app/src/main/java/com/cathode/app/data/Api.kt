@@ -62,7 +62,11 @@ fun serverDetail(body: String): String = runCatching {
 }.getOrNull() ?: body
 
 @Serializable
-data class AddChannelResponse(val added: Boolean = false, val url: String = "")
+data class AddChannelResponse(
+    val added: Boolean = false,
+    val url: String = "",
+    @SerialName("scan_started") val scanStarted: Boolean = false,
+)
 
 @Serializable
 data class UploadResponse(val file: String = "", val subscriptions: Int = 0)

@@ -54,6 +54,22 @@ def test_format_selector():
     assert "1080" in s and "bv*" in s
 
 
+def test_resolve_channel_id_uses_videos_tab(monkeypatch):
+    from types import SimpleNamespace
+    import app.downloader as dl
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd[-1])
+        return SimpleNamespace(
+            stdout='{"channel_id":"UC0vBXGSyV14uvJ4hECDOl0Q","channel":"Techquickie"}\n')
+
+    monkeypatch.setattr(dl.subprocess, "run", fake_run)
+    assert dl.resolve_channel_id("https://www.youtube.com/@techquickie") == (
+        "UC0vBXGSyV14uvJ4hECDOl0Q", "Techquickie")
+    assert calls == ["https://www.youtube.com/@techquickie/videos"]
+
+
 def test_api_health():
     from fastapi.testclient import TestClient
     from app.main import app
@@ -115,11 +131,14 @@ def test_refresh_returns_immediately():
 def test_add_remove_channel(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from app.config import settings
-    from app.main import app
+    from app import main
+    app = main.app
     monkeypatch.setattr(settings, "data_dir", str(tmp_path))
+    monkeypatch.setattr(main.poller, "scan_async", lambda: {"started": True})
     c = TestClient(app)
     r = c.post("/api/subscriptions", json={"url": "https://www.youtube.com/@example"})
     assert r.status_code == 200 and r.json()["added"] is True
+    assert r.json()["scan_started"] is True
     r = c.post("/api/subscriptions", json={"url": "https://www.youtube.com/@example"})
     assert r.json()["added"] is False
     assert c.post("/api/subscriptions", json={"url": "not a url"}).status_code == 400
@@ -427,6 +446,22 @@ def _scan_one(monkeypatch, media, db_path, vid, download_result):
         conn, Subscription("u", channel_id="UC" + "x" * 22), media, media / "archive.txt")
     conn.close()
     return calls
+
+
+def test_handle_resolution_is_cached(tmp_path, monkeypatch):
+    import app.poller as pollmod
+    from app import db as dbmod
+    from app.subscriptions import Subscription
+    media, db_path = _isolated(tmp_path, monkeypatch)
+    url = "https://www.youtube.com/@techquickie"
+    conn = dbmod.connect(db_path)
+    dbmod.upsert_channel(conn, "UC0vBXGSyV14uvJ4hECDOl0Q", url, "Techquickie")
+    monkeypatch.setattr(pollmod, "resolve_channel_id",
+                        lambda _: (_ for _ in ()).throw(AssertionError("resolved again")))
+    monkeypatch.setattr(pollmod, "discover_channel_videos", lambda url, limit: [])
+    assert pollmod.Poller()._scan_subscription(
+        conn, Subscription(url), media, media / "archive.txt") == (0, 0, 0)
+    conn.close()
 
 
 def test_removed_videos_never_come_back_as_ghosts(tmp_path, monkeypatch):

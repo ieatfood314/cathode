@@ -164,17 +164,31 @@ def discover_channel_videos(playlist_url: str, limit: int = 10) -> list[dict]:
 
 
 def resolve_channel_id(channel_url: str) -> tuple[str | None, str | None]:
-    """Return (channel_id, title) via a cheap flat lookup."""
-    cmd = ["yt-dlp", "--flat-playlist", "--no-warnings", "--playlist-end", "1",
-           "--print", "%(.{channel_id,channel,uploader})j", channel_url]
-    try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-        for line in (proc.stdout or "").splitlines():
-            if line.strip().startswith("{"):
-                d = json.loads(line)
-                return d.get("channel_id"), d.get("channel") or d.get("uploader")
-    except Exception:
-        pass
+    """Return (channel_id, title), trying the channel's upload tabs too.
+
+    Flat channel entries currently carry only their video id and title, so a
+    flat lookup returns an empty object even for a valid handle. Extracting
+    one entry fully supplies the channel metadata without downloading it.
+    """
+    src = channel_url.rstrip("/")
+    if src.endswith(("/videos", "/streams")):
+        candidates = [src]
+    else:
+        # Own uploads establish the channel id; a channel home page can also
+        # feature somebody else's video.
+        candidates = [f"{src}/videos", f"{src}/streams", src]
+    for url in candidates:
+        cmd = ["yt-dlp", "--skip-download", "--no-warnings", "--playlist-end", "1",
+               "--print", "%(.{channel_id,channel,uploader})j", url]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            for line in (proc.stdout or "").splitlines():
+                if line.strip().startswith("{"):
+                    d = json.loads(line)
+                    if d.get("channel_id"):
+                        return d["channel_id"], d.get("channel") or d.get("uploader")
+        except Exception:
+            pass
     return None, None
 
 

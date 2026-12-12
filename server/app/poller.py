@@ -202,6 +202,14 @@ class Poller:
         channel_id = sub.channel_id
         title = sub.title
         if not channel_id:
+            # A hand-added @handle has no id in channels.txt. Reuse the id
+            # resolved by an earlier scan instead of extracting it again.
+            cached = conn.execute(
+                "SELECT id, title FROM channels WHERE url=?", (sub.source_url,)).fetchone()
+            if cached:
+                channel_id = cached["id"]
+                title = title or cached["title"]
+        if not channel_id:
             channel_id, resolved = resolve_channel_id(sub.source_url)
             title = title or resolved
             if not channel_id:

@@ -777,7 +777,8 @@ function bindLineup() {
     if (!u) { input.focus(); return; }
     subOp(async () => {
       const r = await api('/api/subscriptions', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url: u})});
-      return r.added ? 'ADDED' : 'ALREADY ADDED';
+      if (!r.added) return 'ALREADY ADDED';
+      return r.scan_started ? 'ADDED · SCANNING' : 'ADDED · SCAN QUEUED';
     });
   };
   $('#importBtn').onclick = () => $('#importFile').click();

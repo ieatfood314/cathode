@@ -151,7 +151,11 @@ fun SubscriptionsScreen(serverUrl: String, lineup: Lineup = Lineup(emptyList()))
         newUrl = ""
         runOp("add") {
             val r = addChannel(serverUrl, u)
-            if (r.added) "Added" else "Already added"
+            when {
+                !r.added -> "Already added"
+                r.scanStarted -> "Added · scanning"
+                else -> "Added · scan queued"
+            }
         }
     }
 

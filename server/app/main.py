@@ -307,7 +307,10 @@ def add_subscription(body: ChannelIn):
             return {"ok": True, "added": False, "reason": "already tracked", "url": url}
     with (data_dir / "channels.txt").open("a", encoding="utf-8") as f:
         f.write(url + "\n")
-    return {"ok": True, "added": True, "url": url}
+    scan = poller.scan_async()
+    return {"ok": True, "added": True, "url": url,
+            "scan_started": bool(scan.get("started")),
+            "scan_reason": scan.get("reason", "")}
 
 
 @app.delete("/api/subscriptions")
